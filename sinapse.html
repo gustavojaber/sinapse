@@ -1907,7 +1907,7 @@ body.dots-mode #dots{background:transparent;-webkit-backdrop-filter:none;backdro
     <div class="mxq q3" data-q="3"><h3>Resolver rápido <b></b><small>urgente, menos importante</small></h3><ul class="tlist"></ul></div>
     <div class="mxq q4" data-q="4"><h3>Depois <b></b><small>nem urgente nem importante</small></h3><ul class="tlist"></ul></div>
   </div>
-  <p class="mx-hint">Urgente = atrasada, para hoje ou nos próximos 2 dias. Importante = prioridade média ou alta. No Mac, arraste uma task para outro quadrante e o Sinapse ajusta o prazo ou a prioridade.</p>
+  <p class="mx-hint">Urgente = atrasada, para hoje ou nos próximos 2 dias. Importante = prioridade média ou alta. No computador, arraste uma task para outro quadrante e o Sinapse ajusta o prazo ou a prioridade.</p>
 </section>
 
 <section id="week" class="viewpane" aria-label="Semana">
@@ -2094,9 +2094,16 @@ try{ Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || "{}")); }c
 function saveSettings(){ try{ localStorage.setItem(SKEY, JSON.stringify(settings)); }catch(e){} }
 let demo = false, realData = null;
 
-/* ---------- Ponte com o app nativo (quando aberto pelo Sinapse.app do Mac) ---------- */
+/* ---------- Ponte com o app nativo (Sinapse.app no Mac, Sinapse.exe no Windows) ---------- */
 const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.sinapse);
 function native(msg){ try{ window.webkit.messageHandlers.sinapse.postMessage(msg); }catch(e){} }
+const WIN = (window.SINAPSE_BOOT && window.SINAPSE_BOOT.plataforma === "windows") || /^Win/.test(navigator.platform || "");
+/* Atalhos escritos com os símbolos do Mac viram Ctrl/Alt/Shift no Windows */
+const teclas = s => WIN ? s.replace(/⌘/g, "Ctrl+").replace(/⌥/g, "Alt+").replace(/⇧/g, "Shift+") : s;
+if(WIN){
+  document.querySelectorAll("[title]").forEach(el => { el.title = teclas(el.title); });
+  document.querySelectorAll(".appk").forEach(el => { el.textContent = teclas(el.textContent); });
+}
 /* Aparência: claro, escuro ou automático (segue o Mac) */
 const darkMQ = matchMedia("(prefers-color-scheme: dark)");
 function applyTheme(){
@@ -3492,7 +3499,7 @@ function renderGroups(){
       const d = li.querySelector(".d"); d.style.background = g.color; d.style.boxShadow = "0 0 8px " + g.color;
       li.querySelector(".gn").textContent = g.name;
       li.querySelector(".gc").textContent = pend + (pend === 1 ? " pendente" : " pendentes") + (late ? " · " + late + " atrasada" + (late > 1 ? "s" : "") : "");
-      li.querySelector(".gk").textContent = i < 9 ? "⌘" + (i+1) : "";
+      li.querySelector(".gk").textContent = i < 9 ? teclas("⌘" + (i+1)) : "";
       li.querySelector(".gpick").addEventListener("click", () => { closePops(); switchGroup(g.id); });
       li.querySelector(".gedit").addEventListener("click", () => { editingGroup = g.id; renderGroups(); });
     }
@@ -4226,7 +4233,7 @@ async function renderBackups(){
   actionsEl.innerHTML = "";
   const btn = (label, fn, cls) => { const b = document.createElement("button"); b.className = "btn" + (cls ? " " + cls : ""); b.textContent = label; b.addEventListener("click", fn); actionsEl.append(b); };
   if(bkState === "unsupported"){
-    info.textContent = "Salvar sozinho numa pasta funciona quando o Sinapse abre pelo Chrome ou Edge no Mac. Aqui, as versões abaixo ficam guardadas no próprio app, e você pode exportar quando quiser.";
+    info.textContent = "Salvar sozinho numa pasta funciona quando o Sinapse abre pelo Chrome ou Edge no computador. Aqui, as versões abaixo ficam guardadas no próprio app, e você pode exportar quando quiser.";
   } else if(bkState === "off"){
     info.textContent = "Escolha uma pasta (por exemplo, no iCloud Drive) e o Sinapse salva uma cópia sozinho sempre que você mudar algo, mais uma cópia por dia.";
     btn("Escolher pasta", chooseFolder, "primary");
@@ -5261,11 +5268,22 @@ const _renderBackups = renderBackups;
 renderBackups = async function(){
   await _renderBackups();
   if(!NATIVE) return;
-  $("bkFolderInfo").textContent = "O app do Mac salva suas tasks sozinho a cada mudança, e guarda uma cópia por dia (últimos 60 dias) na pasta de backups.";
+  $("bkFolderInfo").textContent = "O Sinapse salva suas tasks sozinho a cada mudança, e guarda uma cópia por dia (últimos 60 dias) na pasta de backups.";
   const a = $("bkFolderActions"); a.innerHTML = "";
-  const b = document.createElement("button"); b.className = "btn primary"; b.textContent = "Mostrar a pasta no Finder"; b.addEventListener("click", () => native({type:"revealBackups"})); a.append(b);
-  if(!DB.ok) $("bkList").innerHTML = '<li class="qempty">No app do Mac, as versões ficam como arquivos diários na pasta de backups acima.</li>';
+  const b = document.createElement("button"); b.className = "btn primary"; b.textContent = WIN ? "Mostrar a pasta de backups" : "Mostrar a pasta no Finder"; b.addEventListener("click", () => native({type:"revealBackups"})); a.append(b);
+  if(!DB.ok) $("bkList").innerHTML = '<li class="qempty">Neste app, as versões ficam como arquivos diários na pasta de backups acima.</li>';
 };
+
+/* No Windows não há barra de menus: os comandos do app entram no menu ⋯ */
+if(NATIVE && WIN){
+  const antes = $("wipeBtn").previousElementSibling, hr = document.createElement("hr");
+  antes.before(hr);
+  [["Mostrar a pasta de dados", "showData"], ["Enviar notificação de teste", "testNotification"],
+   ["Atualizar com um novo arquivo…", "updateHtml"], ["Voltar à versão original", "resetHtml"]].forEach(([nome, type]) => {
+    const b = document.createElement("button"); b.setAttribute("role", "menuitem"); b.textContent = nome;
+    b.addEventListener("click", () => native({type})); antes.before(b);
+  });
+}
 
 /* ---------- Atalhos de teclado das novas funções ---------- */
 document.addEventListener("keydown", e => {
@@ -6286,7 +6304,7 @@ const Dots = (() => {
       if(its.some(i => i.type !== "image")) h += '<button data-a="fs-" title="Diminuir texto" aria-label="Diminuir texto">A−</button><button data-a="fs+" title="Aumentar texto" aria-label="Aumentar texto">A+</button><i></i>';
       h += '<button data-a="front" title="Trazer para a frente" aria-label="Trazer para a frente">' + svgI(ICON.front) + '</button>' +
            '<button data-a="back" title="Enviar para trás" aria-label="Enviar para trás">' + svgI(ICON.back) + '</button>' +
-           '<button data-a="dup" title="Duplicar (⌘D)" aria-label="Duplicar">' + svgI(ICON.dup) + '</button>' +
+           '<button data-a="dup" title="' + teclas("Duplicar (⌘D)") + '" aria-label="Duplicar">' + svgI(ICON.dup) + '</button>' +
            '<button data-a="del" title="Apagar (⌫)" aria-label="Apagar">' + svgI(ICON.del) + '</button>';
     }
     bar.innerHTML = h;
@@ -6667,7 +6685,7 @@ const Dots = (() => {
         li.innerHTML = '<button class="gpick"><i class="d"></i><span class="gn"></span><span class="gc"></span><span class="gk"></span></button><button class="iconbtn gedit" aria-label="Editar quadro" title="Renomear, duplicar ou apagar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>';
         li.querySelector(".gn").textContent = q.nome;
         li.querySelector(".gc").textContent = !n ? "Vazio" : n === 1 ? "1 item" : n + " itens";
-        li.querySelector(".gk").textContent = i < 9 ? "⌘" + (i + 1) : "";
+        li.querySelector(".gk").textContent = i < 9 ? teclas("⌘" + (i + 1)) : "";
         li.querySelector(".gpick").addEventListener("click", () => { closePops(); if(q !== quadro) switchBoard(q); else grabSink(); });
         li.querySelector(".gedit").addEventListener("click", () => { editingBoard = q.id; renderBoards(); });
       }
