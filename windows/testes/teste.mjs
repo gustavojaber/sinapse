@@ -39,44 +39,54 @@ async function fechar(a){
   await a.nav.close().catch(() => {});
 }
 
+const dia = n => { const d = new Date(); d.setDate(d.getDate() + n); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, "0")).join("-"); };
+
 let a = await abrir();
 try{
-  assert.deepEqual(await a.pagina.evaluate(() => [NATIVE, WIN]), [true, true]);
+  // Primeira abertura, sem dados
+  const menu = await a.pagina.locator("#menu button").allTextContents();
+  assert.ok(menu.includes("Mostrar a pasta de dados") && menu.includes("Enviar notificação de teste"), menu.join());
   ok("a página reconhece o app do Windows");
-
-  assert.equal(await a.pagina.evaluate(() => $("dotsZoom").title), "Voltar a 100% (Ctrl+0)");
+  assert.equal(await a.pagina.locator("#dotsZoom").getAttribute("title"), "Voltar a 100% (Ctrl+0)");
   assert.equal(await a.pagina.evaluate(() => [...document.querySelectorAll("[title],.appk")].filter(e => /[⌘⌥⇧]/.test(e.title + e.textContent)).length), 0);
   ok("atalhos aparecem com Ctrl/Alt/Shift");
-
-  // Uma task com lembrete para amanhã e outra para hoje
-  await a.pagina.evaluate(() => {
-    const d = new Date(Date.now() + 86400000);
-    tasks.push(normTask({id: "teste-win", groupId: groups[0].id, title: "Ação às 10h — ✓", due: isoDate(d), time: "10:00"}));
-    tasks.push(normTask({id: "teste-hoje", groupId: groups[0].id, title: "Para hoje", due: isoDate(new Date())}));
-    persist();
-  });
-  await ate("dados.json", () => ler().tasks.some(t => t.title === "Ação às 10h — ✓"));
+  await fechar(a);
+  assert.ok(ler().tasks.length > 0);
   assert.equal(fs.readdirSync(path.join(pasta, "Backups")).filter(f => /^sinapse-\d{4}-\d\d-\d\d\.json$/.test(f)).length, 1);
   ok("salva em dados.json e no backup do dia");
 
+  // Segunda abertura, com uma task para amanhã e outra para hoje
+  const d = ler(), base = {groupId: d.groups[0].id, body: "", created: Date.now(), updated: Date.now()};
+  d.tasks.push({...base, id: "teste-win", title: "Ação às 10h — ✓", due: dia(1), time: "10:00"}, {...base, id: "teste-hoje", title: "Para hoje", due: dia(0)});
+  fs.writeFileSync(dados, JSON.stringify(d));
+  fs.rmSync(path.join(pasta, "notificacoes.log"), {force: true});
+  a = await abrir();
+  await a.pagina.evaluate(() => window.SinapseOpenTask("teste-win"));
+  await a.pagina.waitForFunction(() => document.getElementById("noteTitle").value === "Ação às 10h — ✓");
+  ok("abre com os dados salvos (e abre a task pela notificação)");
+
+  // Mudar algo agenda os lembretes
+  await a.pagina.locator("#noteTitle").fill("Título novo — ção");
+  await ate("salvar a mudança", () => ler().tasks.some(t => t.title === "Título novo — ção"));
   await ate("agendamento", () => /[1-9]\d* lembrete\(s\) agendado/.test(log()));
   assert.ok(!/falha/.test(log()), log());
   ok("lembretes agendados no Windows");
 
-  await a.pagina.evaluate(() => native({type: "testNotification"}));
+  await a.pagina.evaluate(() => [...document.querySelectorAll("#menu button")].find(b => b.textContent === "Enviar notificação de teste").click());
   await ate("aviso de teste", () => /aviso enviado/.test(log()));
   ok("notificação de teste enviada");
-  await new Promise(r => setTimeout(r, 1200));
+  await a.pagina.waitForTimeout(1200);
   const tela = path.resolve(capturas, "tela.png");
   ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${tela}')`);
 
-  for(const app of ["notes", "finance", "dots"]){
-    await a.pagina.evaluate(x => setApp(x), app);
+  await a.pagina.keyboard.press("Escape");
+  for(const [n, app] of [[2, "finance"], [3, "dots"], [1, "notes"]]){
+    await a.pagina.keyboard.press("Alt+Digit" + n);
+    await a.pagina.waitForFunction(x => ["finance", "dots"].every(m => document.body.classList.contains(({finance: "fin", dots: "dots"})[m] + "-mode") === (m === x)), app);
     await a.pagina.waitForTimeout(900);
     await a.pagina.screenshot({path: path.join(capturas, app + ".png")});
   }
-  await a.pagina.evaluate(() => setApp("notes"));
-  ok("Notes, Finance e Dots abrem");
+  ok("Alt+1, 2 e 3 trocam entre Notes, Finance e Dots");
 
   // Segunda abertura não cria outra janela
   const segunda = spawn(exe, []);
@@ -85,15 +95,15 @@ try{
   ok("abrir de novo reaproveita a janela");
 
   // Fechar logo depois de uma mudança não pode perder nada
-  await a.pagina.evaluate(() => { byId("teste-win").title = "Mudou antes de fechar"; });
+  await a.pagina.evaluate(() => window.SinapseOpenTask("teste-hoje"));
+  await a.pagina.waitForFunction(() => document.getElementById("noteTitle").value === "Para hoje");
   assert.deepEqual(a.erros, []);
+  await a.pagina.locator("#noteTitle").fill("Mudou antes de fechar");
   await fechar(a);
   assert.ok(ler().tasks.some(t => t.title === "Mudou antes de fechar"));
   ok("salva ao fechar");
 
   a = await abrir();
-  assert.equal(await a.pagina.evaluate(() => byId("teste-win").title), "Mudou antes de fechar");
-  ok("reabre com os dados salvos");
   await a.pagina.evaluate(() => window.SinapseCompleteTask("teste-win"));
   await ate("concluir", () => ler().tasks.find(t => t.id === "teste-win").done);
   assert.deepEqual(a.erros, []);
