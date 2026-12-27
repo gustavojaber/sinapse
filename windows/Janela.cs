@@ -71,6 +71,7 @@ sealed class Janela : Form
     protected override async void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        CaberNaTela();
         try
         {
             var ambiente = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Dados.PastaLocal, "WebView2"));
@@ -316,6 +317,16 @@ sealed class Janela : Form
             if (p.Maximizada) WindowState = FormWindowState.Maximized;
         }
         catch { }
+    }
+
+    // Já com a escala do monitor aplicada: numa tela pequena, a janela não passa das bordas
+    void CaberNaTela()
+    {
+        if (WindowState != FormWindowState.Normal) return;
+        var tela = Screen.FromControl(this).WorkingArea;
+        if (Width <= tela.Width && Height <= tela.Height) return;
+        Size = new Size(Math.Min(Width, tela.Width), Math.Min(Height, tela.Height));
+        Location = new Point(tela.X + (tela.Width - Width) / 2, tela.Y + (tela.Height - Height) / 2);
     }
 
     void GuardarPosicao()

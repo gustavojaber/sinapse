@@ -55,6 +55,11 @@ jobs:
           $p = Start-Process pacote\Sinapse-Instalador.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER' -Wait -PassThru
           if ($p.ExitCode) { throw "Instalador saiu com $($p.ExitCode)" }
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Sinapse.lnk")) { throw 'Sem atalho no menu Iniciar' }
+      - name: Permitir que o teste controle o WebView2
+        run: |
+          $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $k -Force | Out-Null
+          New-ItemProperty $k -Name 'Sinapse.exe' -Value '--remote-debugging-port=9333' -Force | Out-Null
       - name: Testar o app de verdade
         working-directory: windows/testes
         run: |

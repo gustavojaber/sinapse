@@ -36,7 +36,7 @@ function diagnostico(estado){
 }
 
 async function abrir(){
-  const proc = spawn(exe, [], {env: {...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333"}});
+  const proc = spawn(exe, []); // a porta 9333 é aberta pela política criada no windows.yml
   let saida = "aberto"; proc.once("exit", c => { saida = "saiu com " + c; });
   let nav;
   try{ nav = await ate("WebView2 responder", () => chromium.connectOverCDP("http://127.0.0.1:9333"), 25000); }
