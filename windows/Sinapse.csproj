@@ -35,4 +35,11 @@
     <EmbeddedResource Include="..\sinapse.html" LogicalName="sinapse.html" />
   </ItemGroup>
 
+  <!-- O pacote do WebView2 traz também a versão para WPF, que o Sinapse não usa -->
+  <Target Name="SemWpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+
 </Project>

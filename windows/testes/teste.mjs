@@ -23,9 +23,24 @@ async function ate(nome, f, ms = 15000){
   throw new Error("Tempo esgotado: " + nome + (erro ? " (" + erro.message + ")" : ""));
 }
 
+function fotografar(nome){
+  const tela = path.resolve(capturas, nome);
+  ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${tela}')`);
+}
+
+function diagnostico(estado){
+  console.error("Sinapse: " + estado);
+  try{ fotografar("falha.png"); }catch(e){ console.error(e.message); }
+  try{ console.error(ps(`Get-CimInstance Win32_Process -Filter "name='Sinapse.exe' or name='msedgewebview2.exe'" | ForEach-Object { $_.CommandLine }`)); }catch(e){}
+  try{ console.error(ps(`Get-WinEvent -FilterHashtable @{LogName='Application';Level=2;StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | ForEach-Object { $_.Message }`)); }catch(e){}
+}
+
 async function abrir(){
   const proc = spawn(exe, [], {env: {...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333"}});
-  const nav = await ate("WebView2 responder", () => chromium.connectOverCDP("http://127.0.0.1:9333"), 40000);
+  let saida = "aberto"; proc.once("exit", c => { saida = "saiu com " + c; });
+  let nav;
+  try{ nav = await ate("WebView2 responder", () => chromium.connectOverCDP("http://127.0.0.1:9333"), 25000); }
+  catch(e){ diagnostico(saida); proc.kill(); throw e; }
   const pagina = await ate("página abrir", () => nav.contexts()[0].pages().find(p => p.url().startsWith("https://sinapse.example/")));
   await pagina.waitForFunction(() => document.readyState === "complete" && typeof window.SinapseOpenTask === "function");
   const erros = []; pagina.on("pageerror", e => erros.push(e.message));
@@ -76,8 +91,7 @@ try{
   await ate("aviso de teste", () => /aviso enviado/.test(log()));
   ok("notificação de teste enviada");
   await a.pagina.waitForTimeout(1200);
-  const tela = path.resolve(capturas, "tela.png");
-  ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${tela}')`);
+  fotografar("tela.png");
 
   await a.pagina.keyboard.press("Escape");
   for(const [n, app] of [[2, "finance"], [3, "dots"], [1, "notes"]]){
@@ -112,6 +126,7 @@ try{
   ok("concluir pela notificação");
 }catch(e){
   console.error(log());
+  diagnostico("falhou no meio do teste");
   a.proc.kill();
   throw e;
 }
