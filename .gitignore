@@ -1,3 +1,9 @@
 .DS_Store
 *.app/
 build/
+windows/bin/
+windows/obj/
+windows/saida/
+windows/testes/capturas/
+node_modules/
+package-lock.json

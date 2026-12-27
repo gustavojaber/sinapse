@@ -1,0 +1,80 @@
+name: Windows
+
+on:
+  push:
+    branches: [main, windows]
+    paths: ["windows/**", "sinapse.html", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compilar o Sinapse.exe
+        run: dotnet publish windows/Sinapse.csproj -c Release -o windows/saida
+      - name: Montar o instalador
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp windows\instalador.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem windows\saida | Format-Table Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sinapse-Windows
+          path: |
+            windows/saida/Sinapse.exe
+            windows/saida/Sinapse-Instalador.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  testar:
+    needs: compilar
+    runs-on: windows-2025
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        modo: [portatil, instalado]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sinapse-Windows
+          path: pacote
+      - name: Instalar
+        if: matrix.modo == 'instalado'
+        run: |
+          $p = Start-Process pacote\Sinapse-Instalador.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER' -Wait -PassThru
+          if ($p.ExitCode) { throw "Instalador saiu com $($p.ExitCode)" }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Sinapse.lnk")) { throw 'Sem atalho no menu Iniciar' }
+      - name: Permitir que o teste controle o WebView2
+        run: |
+          $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item $k -Force | Out-Null
+          New-ItemProperty $k -Name 'Sinapse.exe' -Value '--remote-debugging-port=9333' -Force | Out-Null
+      - name: Testar o app de verdade
+        working-directory: windows/testes
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1
+          $exe = if ('${{ matrix.modo }}' -eq 'instalado') { "$env:LOCALAPPDATA\Programs\Sinapse\Sinapse.exe" } else { "$env:GITHUB_WORKSPACE\pacote\Sinapse.exe" }
+          node teste.mjs $exe capturas
+      - name: Desinstalar
+        if: matrix.modo == 'instalado'
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Programs\Sinapse\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 3
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Sinapse\Sinapse.exe") { throw 'O programa ficou para tras' }
+          if (-not (Test-Path "$env:APPDATA\Sinapse\dados.json")) { throw 'As tasks foram apagadas' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-${{ matrix.modo }}
+          path: windows/testes/capturas
