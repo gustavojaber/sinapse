@@ -21,7 +21,7 @@ APP="$BUILD/Sinapse.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 echo "  ▸ Compilando (leva alguns segundos)…"
-xcrun swiftc -O main.swift -o "$APP/Contents/MacOS/Sinapse" \
+xcrun swiftc -O -target "$(uname -m)-apple-macos11.0" main.swift -o "$APP/Contents/MacOS/Sinapse" \
   -framework Cocoa -framework WebKit -framework UserNotifications
 
 cp Info.plist "$APP/Contents/Info.plist"
